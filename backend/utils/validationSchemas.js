@@ -1,0 +1,126 @@
+const { z } = require('zod');
+
+const registerSchema = z.object({
+  firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(40),
+  lastName: z.string().trim().min(1, 'Last name is required').max(40),
+  dateOfBirth: z.string().min(1, 'Date of birth is required'),
+  gender: z.enum(['Male', 'Female', 'Other']),
+  street: z.string().trim().min(3, 'Street address is required').max(80),
+  location: z.string().trim().min(2, 'Location / area is required').max(40),
+  city: z.string().trim().min(2, 'City is required').max(40),
+  state: z.string().trim().min(2, 'State is required').max(40),
+  pincode: z.string().regex(/^\d{6}$/, 'Pincode must be exactly 6 digits'),
+  mobileNo: z.string().regex(/^\d{10}$/, 'Mobile number must be exactly 10 digits'),
+  emailId: z.string().trim().email('Enter a valid email address'),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(50),
+});
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(1, 'User ID or Email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters').max(50),
+});
+
+const updateProfileSchema = z.object({
+  firstName: z.string().trim().min(2).max(40),
+  lastName: z.string().trim().min(1).max(40),
+  dateOfBirth: z.string().min(1),
+  gender: z.enum(['Male', 'Female', 'Other']),
+  street: z.string().trim().min(3).max(80),
+  location: z.string().trim().min(2).max(40),
+  city: z.string().trim().min(2).max(40),
+  state: z.string().trim().min(2).max(40),
+  pincode: z.string().regex(/^\d{6}$/, 'Pincode must be exactly 6 digits'),
+  mobileNo: z.string().regex(/^\d{10}$/, 'Mobile number must be exactly 10 digits'),
+});
+
+const vehicleSchema = z.object({
+  name: z.string().trim().min(2, 'Vehicle name is required').max(60),
+  type: z.enum(['AC', 'Non-AC']),
+  category: z.enum(['Hatchback', 'Sedan', 'SUV', 'MPV', 'Traveller']).optional().default('Sedan'),
+  registrationNumber: z
+    .string()
+    .trim()
+    .min(4, 'Registration number is required')
+    .max(20),
+  seatingCapacity: z.coerce.number().int().min(1).max(50),
+  farePerKm: z.coerce.number().positive('Fare per km must be greater than 0').max(500),
+  availabilityStatus: z.enum(['Available', 'Maintenance', 'Unavailable']).optional().default('Available'),
+  fuelType: z.enum(['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid']).optional().default('Diesel'),
+  modelYear: z.coerce.number().int().min(2005).max(2030).optional().default(2024),
+  features: z.array(z.string()).optional().default([]),
+  description: z.string().trim().max(300).optional().default(''),
+});
+
+const routeSchema = z.object({
+  source: z.string().trim().min(2, 'Source city is required').max(40),
+  destination: z.string().trim().min(2, 'Destination city is required').max(40),
+  distance: z.coerce.number().positive('Distance must be greater than 0').max(10000),
+  travelDuration: z.coerce.number().positive('Travel duration must be greater than 0').max(200),
+  description: z.string().trim().max(300).optional().default(''),
+  isActive: z.boolean().optional().default(true),
+});
+
+const driverSchema = z.object({
+  name: z.string().trim().min(2, 'Driver name is required').max(60),
+  street: z.string().trim().min(3, 'Street address is required').max(80),
+  location: z.string().trim().min(2, 'Location is required').max(40),
+  city: z.string().trim().min(2, 'City is required').max(40),
+  state: z.string().trim().min(2, 'State is required').max(40),
+  pincode: z.string().regex(/^\d{6}$/, 'Pincode must be exactly 6 digits'),
+  mobileNo: z.string().regex(/^\d{10}$/, 'Mobile number must be exactly 10 digits'),
+  licenseNumber: z.string().trim().min(5, 'License number is required').max(25),
+  experienceYears: z.coerce.number().int().min(0).max(50).optional().default(3),
+  availabilityStatus: z.enum(['Available', 'On Leave', 'Unavailable']).optional().default('Available'),
+});
+
+const createBookingSchema = z.object({
+  vehicleId: z.string().trim().min(1, 'Vehicle is required'),
+  routeId: z.string().trim().min(1, 'Route is required'),
+  journeyDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Journey date must be YYYY-MM-DD'),
+  boardingPoint: z.string().trim().min(2, 'Boarding point is required').max(100),
+  dropPoint: z.string().trim().min(2, 'Drop point is required').max(100),
+  noOfPassengers: z.coerce.number().int().min(1, 'At least 1 passenger is required').max(50),
+  notes: z.string().trim().max(300).optional().default(''),
+});
+
+const processPaymentSchema = z.object({
+  reservationId: z.string().trim().min(1, 'Reservation ID is required'),
+  creditCardNumber: z.string().transform((v) => v.replace(/\s+/g, '')).refine((v) => /^\d{16}$/.test(v), 'Card number must be 16 digits'),
+  cardHolderName: z.string().trim().min(2).optional(),
+  validFrom: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, 'Valid From must be MM/YYYY'),
+  validTo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, 'Valid To must be MM/YYYY'),
+  cvv: z.string().regex(/^\d{3,4}$/, 'CVV must be 3 or 4 digits'),
+});
+
+const allotDriverSchema = z.object({
+  driverId: z.string().trim().min(1, 'Driver ID is required'),
+});
+
+const settingsSchema = z.object({
+  acFarePerKm: z.coerce.number().positive().max(500),
+  nonAcFarePerKm: z.coerce.number().positive().max(500),
+  cancellationRefundPercent: z.coerce.number().min(0).max(100).optional(),
+  companyName: z.string().trim().min(2).max(80).optional(),
+  supportEmail: z.string().trim().email().optional(),
+  supportPhone: z.string().trim().min(6).max(25).optional(),
+  applyToExistingVehicles: z.boolean().optional().default(false),
+});
+
+module.exports = {
+  registerSchema,
+  loginSchema,
+  changePasswordSchema,
+  updateProfileSchema,
+  vehicleSchema,
+  routeSchema,
+  driverSchema,
+  createBookingSchema,
+  processPaymentSchema,
+  allotDriverSchema,
+  settingsSchema,
+};
