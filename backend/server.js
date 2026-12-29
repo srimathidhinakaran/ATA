@@ -19,11 +19,30 @@ const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 
+// Trust Vercel / reverse-proxy headers (needed for express-rate-limit)
+app.set('trust proxy', 1);
+
+// Allowed origins (local dev, explicit CLIENT_URL, and Vercel deployment URLs)
+const allowedOrigins = new Set(
+  [
+    process.env.CLIENT_URL || 'http://localhost:5173',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : null,
+  ].filter(Boolean)
+);
+
 // Security & middleware
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+    },
     credentials: true,
   })
 );
@@ -44,14 +63,38 @@ const apiLimiter = rateLimit({
 app.use('/api', apiLimiter);
 
 // Health check
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
   const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
-  res.json({
-    success: true,
+  let dbError = null;
+  if (mongoose.connection.readyState !== 1) {
+    try {
+      await connectDB();
+    } catch (err) {
+      dbError = err.message;
+    }
+  }
+  const state = dbStates[mongoose.connection.readyState] || 'unknown';
+  res.status(dbError ? 503 : 200).json({
+    success: !dbError,
     service: 'ATA Backend API - XYZ Travels Ltd.',
-    database: dbStates[mongoose.connection.readyState] || 'unknown',
+    database: state,
+    ...(dbError ? { error: dbError } : {}),
     timestamp: new Date().toISOString(),
   });
+});
+
+// Ensure MongoDB connection is active before route handlers (essential on serverless)
+app.use('/api', async (_req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(503).json({
+      success: false,
+      message: 'Database connection unavailable.',
+      ...(process.env.NODE_ENV !== 'production' ? { error: err.message } : {}),
+    });
+  }
 });
 
 // Routes
@@ -89,4 +132,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module && !process.env.VERCEL) {
+  startServer();
+}
+
+module.exports = app;
