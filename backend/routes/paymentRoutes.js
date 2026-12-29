@@ -1,19 +1,27 @@
 const express = require('express');
 const router = express.Router();
 const {
-  getDemoCards,
-  processPayment,
+  getPaymentConfig,
+  createOrder,
+  verifyPayment,
+  recordPaymentFailure,
   getMyTransactions,
   getAllTransactions,
 } = require('../controllers/paymentController');
 const { authenticate, authorize } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { processPaymentSchema } = require('../utils/validationSchemas');
+const {
+  createOrderSchema,
+  verifyPaymentSchema,
+  recordPaymentFailureSchema,
+} = require('../utils/validationSchemas');
 
 router.use(authenticate);
 
-router.get('/demo-cards', getDemoCards);
-router.post('/process', validate(processPaymentSchema), processPayment);
+router.get('/config', getPaymentConfig);
+router.post('/create-order', validate(createOrderSchema), createOrder);
+router.post('/verify', validate(verifyPaymentSchema), verifyPayment);
+router.post('/record-failure', validate(recordPaymentFailureSchema), recordPaymentFailure);
 router.get('/my', authorize('C'), getMyTransactions);
 router.get('/', authorize('A'), getAllTransactions);
 

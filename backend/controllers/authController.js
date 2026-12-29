@@ -1,10 +1,12 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const UserCredentials = require('../models/UserCredentials');
 const UserProfile = require('../models/UserProfile');
 const { generateUserId } = require('../utils/idGenerator');
 
-const signToken = (creds) => {
+const signToken = (creds, rememberMe = false) => {
+  const expiresIn = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '24h';
   return jwt.sign(
     {
       userId: creds.userId,
@@ -12,7 +14,7 @@ const signToken = (creds) => {
       tokenVersion: creds.tokenVersion,
     },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+    { expiresIn }
   );
 };
 
@@ -90,7 +92,7 @@ const register = async (req, res, next) => {
 
 const login = async (req, res, next) => {
   try {
-    const { identifier, password } = req.body;
+    const { identifier, password, rememberMe } = req.body;
     const trimmed = identifier.trim();
 
     let creds = null;
@@ -111,7 +113,7 @@ const login = async (req, res, next) => {
     if (!creds) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid User ID / Email or password. Please register if you are a new user.',
+        message: 'Invalid Email / User ID or password.',
       });
     }
 
@@ -119,7 +121,7 @@ const login = async (req, res, next) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid User ID / Email or password.',
+        message: 'Invalid Email / User ID or password.',
       });
     }
 
@@ -127,7 +129,7 @@ const login = async (req, res, next) => {
     creds.lastLoginAt = new Date();
     await creds.save();
 
-    const token = signToken(creds);
+    const token = signToken(creds, Boolean(rememberMe));
     res.json({
       success: true,
       message: `Welcome back, ${profile?.firstName || creds.userId}!`,
@@ -238,6 +240,81 @@ const updateProfile = async (req, res, next) => {
   }
 };
 
+const forgotPassword = async (req, res, next) => {
+  try {
+    const emailLower = req.body.emailId.toLowerCase();
+    const profile = await UserProfile.findOne({ emailId: emailLower });
+
+    // Always return generic success message to prevent email enumeration
+    const genericMessage =
+      'If an account exists with that email address, password reset instructions have been generated.';
+
+    if (!profile) {
+      return res.json({ success: true, message: genericMessage });
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    await UserCredentials.findOneAndUpdate(
+      { userId: profile.userId },
+      {
+        $set: {
+          passwordResetToken: hashedToken,
+          passwordResetExpires: new Date(Date.now() + 15 * 60 * 1000),
+        },
+      }
+    );
+
+    const responsePayload = {
+      success: true,
+      message: genericMessage,
+    };
+
+    // In non-production dev mode, return resetToken so developers can test without an SMTP server
+    if (process.env.NODE_ENV !== 'production') {
+      responsePayload.devResetToken = rawToken;
+    }
+
+    res.json(responsePayload);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const resetPassword = async (req, res, next) => {
+  try {
+    const { token, newPassword } = req.body;
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+
+    const creds = await UserCredentials.findOne({
+      passwordResetToken: hashedToken,
+      passwordResetExpires: { $gt: new Date() },
+    }).select('+passwordResetToken +passwordResetExpires');
+
+    if (!creds) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password reset token is invalid or has expired.',
+      });
+    }
+
+    creds.password = await bcrypt.hash(newPassword, 10);
+    creds.mustChangePassword = false;
+    creds.passwordResetToken = null;
+    creds.passwordResetExpires = null;
+    creds.tokenVersion += 1; // Invalidate all existing sessions
+    await creds.save();
+
+    res.json({
+      success: true,
+      message: 'Password has been reset successfully. You can now log in with your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   register,
   login,
@@ -245,4 +322,6 @@ module.exports = {
   getMe,
   changePassword,
   updateProfile,
+  forgotPassword,
+  resetPassword,
 };

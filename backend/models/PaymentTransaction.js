@@ -20,21 +20,41 @@ const paymentTransactionSchema = new mongoose.Schema(
       uppercase: true,
       index: true,
     },
-    cardNumberFull: {
+    gateway: {
       type: String,
-      select: false,
+      enum: ['RAZORPAY'],
+      default: 'RAZORPAY',
     },
-    maskedCardNumber: {
+    gatewayMode: {
       type: String,
-      required: true,
+      enum: ['test', 'live'],
+      default: 'test',
     },
-    cardHolderName: {
+    razorpayOrderId: {
       type: String,
-      required: true,
+      default: null,
+      index: true,
     },
-    cardType: {
+    razorpayPaymentId: {
       type: String,
-      default: 'Visa',
+      default: null,
+      index: true,
+    },
+    razorpayRefundId: {
+      type: String,
+      default: null,
+    },
+    razorpaySignatureVerified: {
+      type: Boolean,
+      default: false,
+    },
+    paymentMethod: {
+      type: String,
+      default: 'razorpay',
+    },
+    currency: {
+      type: String,
+      default: 'INR',
     },
     amount: {
       type: Number,
@@ -48,7 +68,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['SUCCESS', 'FAILED'],
+      enum: ['PENDING', 'SUCCESS', 'FAILED', 'CANCELLED'],
       required: true,
     },
     failureReason: {

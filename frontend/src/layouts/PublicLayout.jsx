@@ -1,14 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Menu, X, Phone, Mail, ShieldCheck, ArrowRight } from 'lucide-react';
+import api from '../services/api';
 import Logo from '../components/ui/Logo';
 import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 
 const PublicLayout = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [agency, setAgency] = useState(null);
   const { isAuthenticated, isAdmin, user } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api
+      .get('/admin/public-settings')
+      .then((res) => {
+        if (res.data?.data) setAgency(res.data.data);
+      })
+      .catch(() => {});
+  }, []);
 
   const dashboardHref = isAdmin ? '/admin' : '/customer';
 
@@ -115,14 +126,14 @@ const PublicLayout = () => {
               <ul className="space-y-2.5 text-sm text-slate-400">
                 <li className="flex items-center gap-2">
                   <Phone className="h-4 w-4 text-teal-400" />
-                  +91 44 2815 4400
+                  {agency?.supportPhone || 'Support phone unavailable'}
                 </li>
                 <li className="flex items-center gap-2">
                   <Mail className="h-4 w-4 text-teal-400" />
-                  support@xyztravels.com
+                  {agency?.supportEmail || 'Support email unavailable'}
                 </li>
                 <li className="text-xs text-slate-500 pt-1">
-                  14 Mount Road, Guindy, Chennai – 600032
+                  {agency?.companyName || 'XYZ Travels Ltd.'}
                 </li>
               </ul>
             </div>

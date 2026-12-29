@@ -1,5 +1,14 @@
 const { z } = require('zod');
 
+const strongPasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(64, 'Password must be at most 64 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/\d/, 'Password must contain at least one number')
+  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character');
+
 const registerSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').max(40),
   lastName: z.string().trim().min(1, 'Last name is required').max(40),
@@ -12,17 +21,27 @@ const registerSchema = z.object({
   pincode: z.string().regex(/^\d{6}$/, 'Pincode must be exactly 6 digits'),
   mobileNo: z.string().regex(/^\d{10}$/, 'Mobile number must be exactly 10 digits'),
   emailId: z.string().trim().email('Enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters').max(50),
+  password: strongPasswordSchema,
 });
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, 'User ID or Email is required'),
+  identifier: z.string().trim().min(1, 'Email or User ID is required'),
   password: z.string().min(1, 'Password is required'),
+  rememberMe: z.boolean().optional().default(false),
+});
+
+const forgotPasswordSchema = z.object({
+  emailId: z.string().trim().email('Enter a valid registered email address'),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(10, 'Invalid password reset token'),
+  newPassword: strongPasswordSchema,
 });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(6, 'New password must be at least 6 characters').max(50),
+  newPassword: strongPasswordSchema,
 });
 
 const updateProfileSchema = z.object({
@@ -88,13 +107,22 @@ const createBookingSchema = z.object({
   notes: z.string().trim().max(300).optional().default(''),
 });
 
-const processPaymentSchema = z.object({
+const createOrderSchema = z.object({
   reservationId: z.string().trim().min(1, 'Reservation ID is required'),
-  creditCardNumber: z.string().transform((v) => v.replace(/\s+/g, '')).refine((v) => /^\d{16}$/.test(v), 'Card number must be 16 digits'),
-  cardHolderName: z.string().trim().min(2).optional(),
-  validFrom: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, 'Valid From must be MM/YYYY'),
-  validTo: z.string().regex(/^(0[1-9]|1[0-2])\/\d{4}$/, 'Valid To must be MM/YYYY'),
-  cvv: z.string().regex(/^\d{3,4}$/, 'CVV must be 3 or 4 digits'),
+});
+
+const verifyPaymentSchema = z.object({
+  reservationId: z.string().trim().min(1, 'Reservation ID is required'),
+  razorpay_order_id: z.string().trim().min(1, 'Razorpay Order ID is required'),
+  razorpay_payment_id: z.string().trim().min(1, 'Razorpay Payment ID is required'),
+  razorpay_signature: z.string().trim().min(1, 'Razorpay signature is required'),
+});
+
+const recordPaymentFailureSchema = z.object({
+  reservationId: z.string().trim().min(1, 'Reservation ID is required'),
+  razorpay_order_id: z.string().trim().optional().default(''),
+  reason: z.string().trim().max(300).optional().default('Payment failed or cancelled by user'),
+  status: z.enum(['FAILED', 'CANCELLED']).optional().default('FAILED'),
 });
 
 const allotDriverSchema = z.object({
@@ -114,13 +142,17 @@ const settingsSchema = z.object({
 module.exports = {
   registerSchema,
   loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
   changePasswordSchema,
   updateProfileSchema,
   vehicleSchema,
   routeSchema,
   driverSchema,
   createBookingSchema,
-  processPaymentSchema,
+  createOrderSchema,
+  verifyPaymentSchema,
+  recordPaymentFailureSchema,
   allotDriverSchema,
   settingsSchema,
 };

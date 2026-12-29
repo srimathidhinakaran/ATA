@@ -56,8 +56,8 @@ export const AuthProvider = ({ children }) => {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = async (identifier, password) => {
-    const res = await api.post('/auth/login', { identifier, password });
+  const login = async (identifier, password, rememberMe = false) => {
+    const res = await api.post('/auth/login', { identifier, password, rememberMe });
     persistSession(res.data.token, res.data.user);
     return res.data;
   };

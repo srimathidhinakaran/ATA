@@ -8,17 +8,7 @@ const UserProfile = require('../models/UserProfile');
 const Vehicle = require('../models/Vehicle');
 const Driver = require('../models/Driver');
 const Route = require('../models/Route');
-const CreditCard = require('../models/CreditCard');
-const Reservation = require('../models/Reservation');
-const PaymentTransaction = require('../models/PaymentTransaction');
 const Settings = require('../models/Settings');
-const { toDateString, dateStringToUtcDate, maskCardNumber } = require('./dateUtils');
-
-const daysFromNow = (offsetDays) => {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return toDateString(d);
-};
 
 const seed = async () => {
   await connectDB();
@@ -42,92 +32,35 @@ const seed = async () => {
     { upsert: true, new: true }
   );
 
-  // 2. Users (1 Admin + 3 Customers)
-  const adminHash = await bcrypt.hash('Admin@123', 10);
-  const custHash = await bcrypt.hash('Customer@123', 10);
-
-  const users = [
-    {
-      creds: { userId: 'AD1000', password: adminHash, userType: 'A', loginStatus: 0 },
-      profile: {
-        userId: 'AD1000',
-        firstName: 'Admin',
-        lastName: 'Manager',
-        dateOfBirth: new Date('1988-05-12'),
-        gender: 'Male',
-        street: '14 Mount Road',
-        location: 'Guindy',
-        city: 'Chennai',
-        state: 'Tamil Nadu',
-        pincode: '600032',
-        mobileNo: '9840011223',
-        emailId: 'admin@xyztravels.com',
-      },
-    },
-    {
-      creds: { userId: 'PR1001', password: custHash, userType: 'C', loginStatus: 0 },
-      profile: {
-        userId: 'PR1001',
-        firstName: 'Priya',
-        lastName: 'Sharma',
-        dateOfBirth: new Date('1996-08-22'),
-        gender: 'Female',
-        street: '45 Indiranagar 100ft Rd',
-        location: 'Indiranagar',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        pincode: '560038',
-        mobileNo: '9886012345',
-        emailId: 'priya.sharma@gmail.com',
-      },
-    },
-    {
-      creds: { userId: 'AR1002', password: custHash, userType: 'C', loginStatus: 0 },
-      profile: {
-        userId: 'AR1002',
-        firstName: 'Arjun',
-        lastName: 'Mehta',
-        dateOfBirth: new Date('1992-02-14'),
-        gender: 'Male',
-        street: '22 Race Course Road',
-        location: 'Gopalapuram',
-        city: 'Coimbatore',
-        state: 'Tamil Nadu',
-        pincode: '641018',
-        mobileNo: '9842298765',
-        emailId: 'arjun.mehta@gmail.com',
-      },
-    },
-    {
-      creds: { userId: 'KA1003', password: custHash, userType: 'C', loginStatus: 0 },
-      profile: {
-        userId: 'KA1003',
-        firstName: 'Kavya',
-        lastName: 'Nair',
-        dateOfBirth: new Date('1998-11-05'),
-        gender: 'Female',
-        street: '88 MG Road',
-        location: 'Ernakulam',
-        city: 'Kochi',
-        state: 'Kerala',
-        pincode: '682011',
-        mobileNo: '9447123456',
-        emailId: 'kavya.nair@gmail.com',
-      },
-    },
-  ];
-
-  for (const u of users) {
-    await UserCredentials.findOneAndUpdate(
-      { userId: u.creds.userId },
-      { $setOnInsert: u.creds },
-      { upsert: true }
-    );
-    await UserProfile.findOneAndUpdate(
-      { userId: u.profile.userId },
-      { $setOnInsert: u.profile },
-      { upsert: true }
-    );
+  // 2. Optional Initial Administrator (only when SEED_ADMIN_PASSWORD is set in env)
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@xyztravels.com').toLowerCase();
+  const adminPwd = process.env.SEED_ADMIN_PASSWORD;
+  const existingAdmin = await UserCredentials.findOne({ userType: 'A' });
+  if (!existingAdmin && adminPwd) {
+    const adminHash = await bcrypt.hash(adminPwd, 10);
+    await UserCredentials.create({
+      userId: 'AD1000',
+      password: adminHash,
+      userType: 'A',
+      loginStatus: 0,
+    });
+    await UserProfile.create({
+      userId: 'AD1000',
+      firstName: 'Admin',
+      lastName: 'Manager',
+      dateOfBirth: new Date('1988-05-12'),
+      gender: 'Male',
+      street: '14 Mount Road',
+      location: 'Guindy',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      pincode: '600032',
+      mobileNo: '9840011223',
+      emailId: adminEmail,
+    });
+    console.log(`[Seed] Created initial administrator AD1000 (${adminEmail}).`);
+  } else if (!existingAdmin) {
+    console.log('[Seed] Skipped admin creation (set SEED_ADMIN_PASSWORD in .env to bootstrap AD1000).');
   }
 
   // 3. Vehicles (10 diverse AC / Non-AC cabs)
@@ -422,157 +355,14 @@ const seed = async () => {
     );
   }
 
-  // 6. Credit Cards (10 entries per RS_ATA specification)
-  const cards = [
-    { creditCardNumber: '4532015112830366', cardHolderName: 'Priya Sharma', validFrom: '01/2024', validTo: '12/2030', cvv: '412', creditBalance: 125000, cardType: 'Visa', userId: 'PR1001' },
-    { creditCardNumber: '5425233430109903', cardHolderName: 'Arjun Mehta', validFrom: '03/2024', validTo: '08/2030', cvv: '789', creditBalance: 95000, cardType: 'Mastercard', userId: 'AR1002' },
-    { creditCardNumber: '6011111111111117', cardHolderName: 'Kavya Nair', validFrom: '06/2023', validTo: '11/2029', cvv: '234', creditBalance: 80000, cardType: 'RuPay', userId: 'KA1003' },
-    { creditCardNumber: '4111111111111111', cardHolderName: 'XYZ Demo Card', validFrom: '01/2024', validTo: '12/2030', cvv: '123', creditBalance: 200000, cardType: 'Visa', userId: null },
-    { creditCardNumber: '5500000000000004', cardHolderName: 'Corporate Travel Card', validFrom: '02/2024', validTo: '12/2030', cvv: '555', creditBalance: 150000, cardType: 'Mastercard', userId: null },
-    { creditCardNumber: '6521000000001234', cardHolderName: 'RuPay Platinum Demo', validFrom: '01/2025', validTo: '06/2031', cvv: '678', creditBalance: 75000, cardType: 'RuPay', userId: null },
-    { creditCardNumber: '4000056655665556', cardHolderName: 'Executive Visa Demo', validFrom: '05/2024', validTo: '12/2029', cvv: '321', creditBalance: 60000, cardType: 'Visa', userId: null },
-    { creditCardNumber: '5105105105105100', cardHolderName: 'Business Mastercard', validFrom: '04/2024', validTo: '10/2030', cvv: '901', creditBalance: 50000, cardType: 'Mastercard', userId: null },
-    // Low-balance card to demonstrate insufficient balance rejection
-    { creditCardNumber: '4222222222222222', cardHolderName: 'Low Balance Test Card', validFrom: '01/2024', validTo: '12/2030', cvv: '111', creditBalance: 250, cardType: 'Visa', userId: null },
-    // Expired card to demonstrate expiry validation
-    { creditCardNumber: '4444333322221111', cardHolderName: 'Expired Test Card', validFrom: '01/2020', validTo: '12/2024', cvv: '999', creditBalance: 40000, cardType: 'Visa', userId: null },
-  ];
-
-  for (const c of cards) {
-    await CreditCard.findOneAndUpdate(
-      { creditCardNumber: c.creditCardNumber },
-      { $setOnInsert: c },
-      { upsert: true }
-    );
-  }
-
-  // 7. Sample Reservations & Transactions (only seed if empty to keep re-runs clean)
-  const existingResCount = await Reservation.countDocuments();
-  if (existingResCount === 0) {
-    const sampleBookings = [
-      { resId: 'RE1000', user: 'PR1001', vId: 'IN1000', rId: 'CHBE1000', dId: 'RA1000', jDate: daysFromNow(-110), status: 'Completed', payStatus: 'Paid', board: 'Guindy Metro Gate 2', drop: 'Indiranagar 100ft Rd', pax: 5, card: '4532015112830366', txnId: 'TX1000' },
-      { resId: 'RE1001', user: 'AR1002', vId: 'SW1001', rId: 'CHCO1002', dId: 'KA1004', jDate: daysFromNow(-95), status: 'Completed', payStatus: 'Paid', board: 'Chennai Central', drop: 'Gandhipuram Bus Stand', pax: 3, card: '5425233430109903', txnId: 'TX1001' },
-      { resId: 'RE1002', user: 'KA1003', vId: 'ER1005', rId: 'KOMU1009', dId: 'MA1003', jDate: daysFromNow(-82), status: 'Completed', payStatus: 'Paid', board: 'Kochi Airport T3', drop: 'Munnar Town Center', pax: 4, card: '6011111111111117', txnId: 'TX1002' },
-      { resId: 'RE1003', user: 'PR1001', vId: 'HO1002', rId: 'BEMY1004', dId: 'SU1001', jDate: daysFromNow(-60), status: 'Completed', payStatus: 'Paid', board: 'Koramangala BDA', drop: 'Mysuru Palace Gate', pax: 2, card: '4532015112830366', txnId: 'TX1003' },
-      { resId: 'RE1004', user: 'AR1002', vId: 'ET1003', rId: 'COOO1010', dId: 'KA1004', jDate: daysFromNow(-48), status: 'Completed', payStatus: 'Paid', board: 'Peelamedu', drop: 'Ooty Charring Cross', pax: 3, card: '5425233430109903', txnId: 'TX1004' },
-      { resId: 'RE1005', user: 'KA1003', vId: 'MA1007', rId: 'MUPU1006', dId: 'DE1005', jDate: daysFromNow(-35), status: 'Completed', payStatus: 'Paid', board: 'Bandra Kurla Complex', drop: 'Hinjewadi Phase 2', pax: 4, card: '6011111111111117', txnId: 'TX1005' },
-      { resId: 'RE1006', user: 'PR1001', vId: 'FO1006', rId: 'DEAG1007', dId: 'VI1002', jDate: daysFromNow(-22), status: 'Completed', payStatus: 'Paid', board: 'Connaught Place', drop: 'Taj East Gate', pax: 10, card: '4532015112830366', txnId: 'TX1006' },
-      { resId: 'RE1007', user: 'AR1002', vId: 'WA1004', rId: 'CHMA1003', dId: null, jDate: daysFromNow(-18), status: 'Cancelled', payStatus: 'Refunded', board: 'T Nagar', drop: 'Periyar Bus Stand', pax: 2, card: '5425233430109903', txnId: 'TX1007' },
-      { resId: 'RE1008', user: 'KA1003', vId: 'SW1001', rId: 'BEHY1005', dId: 'SA1006', jDate: daysFromNow(-8), status: 'Completed', payStatus: 'Paid', board: 'MG Road Bengaluru', drop: 'Banjara Hills Rd 3', pax: 3, card: '6011111111111117', txnId: 'TX1008' },
-      { resId: 'RE1009', user: 'PR1001', vId: 'IN1000', rId: 'DEJA1008', dId: 'VI1002', jDate: daysFromNow(3), status: 'Driver Allotted', payStatus: 'Paid', board: 'IGI Airport T3', drop: 'MI Road Jaipur', pax: 5, card: '4532015112830366', txnId: 'TX1009' },
-      { resId: 'RE1010', user: 'AR1002', vId: 'HO1002', rId: 'CHBE1000', dId: null, jDate: daysFromNow(5), status: 'Confirmed', payStatus: 'Paid', board: 'Adyar Signal', drop: 'Whitefield ITPL', pax: 3, card: '5425233430109903', txnId: 'TX1010' },
-      { resId: 'RE1011', user: 'KA1003', vId: 'ER1005', rId: 'KOMU1009', dId: null, jDate: daysFromNow(7), status: 'Confirmed', payStatus: 'Paid', board: 'Edappally Junction', drop: 'Tea Museum Road', pax: 5, card: '6011111111111117', txnId: 'TX1011' },
-      { resId: 'RE1012', user: 'PR1001', vId: 'TA1008', rId: 'BECH1001', dId: null, jDate: daysFromNow(9), status: 'Pending Payment', payStatus: 'Pending', board: 'Electronic City', drop: 'Velachery Bypass', pax: 2, card: null, txnId: null },
-      { resId: 'RE1013', user: 'AR1002', vId: 'MA1007', rId: 'PUMA1011', dId: 'DE1005', jDate: daysFromNow(12), status: 'Driver Allotted', payStatus: 'Paid', board: 'FC Road Pune', drop: 'Mumbai Airport T2', pax: 4, card: '5425233430109903', txnId: 'TX1012' },
-    ];
-
-    const vMap = Object.fromEntries(vehicles.map((v) => [v.vehicleId, v]));
-    const rMap = Object.fromEntries(routes.map((r) => [r.routeId, r]));
-    const dMap = Object.fromEntries(drivers.map((d) => [d.driverId, d]));
-    const uMap = Object.fromEntries(users.map((u) => [u.profile.userId, u.profile]));
-    const cMap = Object.fromEntries(cards.map((c) => [c.creditCardNumber, c]));
-
-    for (const s of sampleBookings) {
-      const v = vMap[s.vId];
-      const r = rMap[s.rId];
-      const d = s.dId ? dMap[s.dId] : null;
-      const u = uMap[s.user];
-      const totalFare = Math.round(r.distance * v.farePerKm);
-      const jUtc = dateStringToUtcDate(s.jDate);
-      const bDate = new Date(jUtc.getTime() - 4 * 24 * 60 * 60 * 1000);
-
-      await Reservation.create({
-        reservationId: s.resId,
-        userId: s.user,
-        vehicleId: s.vId,
-        routeId: s.rId,
-        driverId: s.dId,
-        bookingDate: bDate,
-        journeyDate: jUtc,
-        journeyDateStr: s.jDate,
-        boardingPoint: s.board,
-        dropPoint: s.drop,
-        noOfPassengers: s.pax,
-        farePerKmSnapshot: v.farePerKm,
-        distanceSnapshot: r.distance,
-        totalFare,
-        bookingStatus: s.status,
-        paymentStatus: s.payStatus,
-        paymentTransactionId: s.txnId,
-        refundTransactionId: s.status === 'Cancelled' ? 'TX1013' : null,
-        refundAmount: s.status === 'Cancelled' ? totalFare : 0,
-        cancelledAt: s.status === 'Cancelled' ? new Date(jUtc.getTime() - 2 * 24 * 60 * 60 * 1000) : null,
-        cancelledBy: s.status === 'Cancelled' ? s.user : null,
-        cancellationReason: s.status === 'Cancelled' ? 'Travel plan rescheduled' : '',
-        vehicleSnapshot: {
-          name: v.name,
-          type: v.type,
-          category: v.category,
-          registrationNumber: v.registrationNumber,
-          seatingCapacity: v.seatingCapacity,
-          farePerKm: v.farePerKm,
-        },
-        routeSnapshot: {
-          source: r.source,
-          destination: r.destination,
-          distance: r.distance,
-          travelDuration: r.travelDuration,
-        },
-        driverSnapshot: d
-          ? { name: d.name, mobileNo: d.mobileNo, licenseNumber: d.licenseNumber }
-          : undefined,
-        customerSnapshot: {
-          name: `${u.firstName} ${u.lastName}`,
-          mobileNo: u.mobileNo,
-          emailId: u.emailId,
-        },
-        createdAt: bDate,
-        updatedAt: bDate,
-      });
-
-      if (s.txnId && s.card) {
-        const card = cMap[s.card];
-        await PaymentTransaction.create({
-          transactionId: s.txnId,
-          reservationId: s.resId,
-          userId: s.user,
-          cardNumberFull: card.creditCardNumber,
-          maskedCardNumber: maskCardNumber(card.creditCardNumber),
-          cardHolderName: card.cardHolderName,
-          cardType: card.cardType,
-          amount: totalFare,
-          transactionType: 'PAYMENT',
-          status: 'SUCCESS',
-          processedAt: bDate,
-        });
-
-        if (s.status === 'Cancelled') {
-          await PaymentTransaction.create({
-            transactionId: 'TX1013',
-            reservationId: s.resId,
-            userId: s.user,
-            cardNumberFull: card.creditCardNumber,
-            maskedCardNumber: maskCardNumber(card.creditCardNumber),
-            cardHolderName: card.cardHolderName,
-            cardType: card.cardType,
-            amount: totalFare,
-            transactionType: 'REFUND',
-            status: 'SUCCESS',
-            processedAt: new Date(jUtc.getTime() - 2 * 24 * 60 * 60 * 1000),
-          });
-        }
-      }
-    }
-  }
-
-  // 8. Sync Counters so new auto-generated IDs never collide with seeded records
+  // 6. Sync Counters so new auto-generated IDs never collide with seeded records
   const counterTargets = [
-    { _id: 'ata_seq_userId', seq: 1004 },
+    { _id: 'ata_seq_userId', seq: 1001 },
     { _id: 'ata_seq_vehicleId', seq: 1010 },
     { _id: 'ata_seq_driverId', seq: 1008 },
     { _id: 'ata_seq_routeId', seq: 1012 },
-    { _id: 'ata_seq_reservationId', seq: 1014 },
-    { _id: 'ata_seq_transactionId', seq: 1014 },
+    { _id: 'ata_seq_reservationId', seq: 1000 },
+    { _id: 'ata_seq_transactionId', seq: 1000 },
   ];
   for (const ct of counterTargets) {
     const existing = await Counter.findById(ct._id);
@@ -581,12 +371,7 @@ const seed = async () => {
     }
   }
 
-  console.log('[Seed] Completed successfully!');
-  console.log('--- Default Credentials ---');
-  console.log('Admin:    AD1000 / admin@xyztravels.com | Admin@123');
-  console.log('Customer: PR1001 / priya.sharma@gmail.com | Customer@123');
-  console.log('Customer: AR1002 / arjun.mehta@gmail.com | Customer@123');
-  console.log('Customer: KA1003 / kavya.nair@gmail.com | Customer@123');
+  console.log('[Seed] Reference data (Settings, Vehicles, Drivers, Routes) seeded successfully!');
 };
 
 seed()

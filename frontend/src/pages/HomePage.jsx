@@ -19,6 +19,7 @@ import {
 import api from '../services/api';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { CardGridSkeleton } from '../components/ui/Skeleton';
 import { formatCurrency, getTodayStr, getTomorrowStr } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 
@@ -29,6 +30,7 @@ const HomePage = () => {
   const [vehicles, setVehicles] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [settings, setSettings] = useState({ acFarePerKm: 18, nonAcFarePerKm: 12 });
+  const [loading, setLoading] = useState(true);
 
   const [source, setSource] = useState('');
   const [destination, setDestination] = useState('');
@@ -41,21 +43,25 @@ const HomePage = () => {
       api.get('/vehicles?status=Available'),
       api.get('/routes?activeOnly=true'),
       api.get('/admin/public-settings'),
-    ]).then(([citiesRes, vehRes, routesRes, settingsRes]) => {
-      if (citiesRes.status === 'fulfilled') {
-        const d = citiesRes.value.data;
-        setCitiesData(d);
-        if (d.sources?.length) {
-          const first = d.sources[0];
-          setSource(first);
-          setDestination(d.destinationMap[first]?.[0]?.destination || '');
+    ])
+      .then(([citiesRes, vehRes, routesRes, settingsRes]) => {
+        if (citiesRes.status === 'fulfilled') {
+          const d = citiesRes.value.data;
+          setCitiesData(d);
+          if (d.sources?.length) {
+            const first = d.sources[0];
+            setSource(first);
+            setDestination(d.destinationMap[first]?.[0]?.destination || '');
+          }
         }
-      }
-      if (vehRes.status === 'fulfilled') setVehicles(vehRes.value.data.data || []);
-      if (routesRes.status === 'fulfilled') setRoutes(routesRes.value.data.data || []);
-      if (settingsRes.status === 'fulfilled') setSettings(settingsRes.value.data.data || settings);
-    });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        if (vehRes.status === 'fulfilled') setVehicles(vehRes.value.data.data || []);
+        if (routesRes.status === 'fulfilled') setRoutes(routesRes.value.data.data || []);
+        if (settingsRes.status === 'fulfilled' && settingsRes.value.data?.data) {
+          setSettings(settingsRes.value.data.data);
+        }
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const destOptions = citiesData.destinationMap?.[source] || [];
 
@@ -121,12 +127,16 @@ const HomePage = () => {
 
               <div className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-white/10 pt-6">
                 <div>
-                  <p className="font-display text-2xl font-extrabold text-teal-400">{routes.length || 12}+</p>
+                  <p className="font-display text-2xl font-extrabold text-teal-400">
+                    {loading ? '—' : routes.length}
+                  </p>
                   <p className="text-xs text-slate-400">Active Corridors</p>
                 </div>
                 <div>
-                  <p className="font-display text-2xl font-extrabold text-teal-400">{vehicles.length || 9}+</p>
-                  <p className="text-xs text-slate-400">Ready Cabs</p>
+                  <p className="font-display text-2xl font-extrabold text-teal-400">
+                    {loading ? '—' : vehicles.length}
+                  </p>
+                  <p className="text-xs text-slate-400">Available Cabs</p>
                 </div>
                 <div>
                   <p className="font-display text-2xl font-extrabold text-teal-400">100%</p>
@@ -316,40 +326,50 @@ const HomePage = () => {
             </Button>
           </div>
 
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {vehicles.slice(0, 6).map((v) => (
-              <div key={v.vehicleId} className="card-surface p-5 flex flex-col justify-between transition hover:border-teal-300 hover:shadow-md">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-teal-400">
-                      <CarFront className="h-5 w-5" />
+          {loading ? (
+            <div className="mt-8">
+              <CardGridSkeleton count={3} />
+            </div>
+          ) : vehicles.length === 0 ? (
+            <p className="mt-8 text-sm text-slate-500">
+              No vehicles are currently available in the database.
+            </p>
+          ) : (
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {vehicles.slice(0, 6).map((v) => (
+                <div key={v.vehicleId} className="card-surface p-5 flex flex-col justify-between transition hover:border-teal-300 hover:shadow-md">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-teal-400">
+                        <CarFront className="h-5 w-5" />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant={v.type}>{v.type}</Badge>
+                        <Badge variant="Available">{v.category}</Badge>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant={v.type}>{v.type}</Badge>
-                      <Badge variant="Available">{v.category}</Badge>
-                    </div>
+                    <h3 className="mt-4 text-lg font-bold text-navy-900">{v.name}</h3>
+                    <p className="mt-1 text-xs text-slate-500">{v.description || `${v.fuelType} • Model ${v.modelYear}`}</p>
                   </div>
-                  <h3 className="mt-4 text-lg font-bold text-navy-900">{v.name}</h3>
-                  <p className="mt-1 text-xs text-slate-500">{v.description || `${v.fuelType} • Model ${v.modelYear}`}</p>
-                </div>
 
-                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                  <div className="flex items-center gap-3 text-xs font-medium text-slate-600">
-                    <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5 text-teal-600" />
-                      {v.seatingCapacity} Seats
-                    </span>
-                    <span className="text-slate-300">|</span>
-                    <span>{v.fuelType}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-display text-lg font-extrabold text-navy-900">₹{v.farePerKm}</span>
-                    <span className="text-xs text-slate-500">/km</span>
+                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                    <div className="flex items-center gap-3 text-xs font-medium text-slate-600">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-teal-600" />
+                        {v.seatingCapacity} Seats
+                      </span>
+                      <span className="text-slate-300">|</span>
+                      <span>{v.fuelType}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-display text-lg font-extrabold text-navy-900">₹{v.farePerKm}</span>
+                      <span className="text-xs text-slate-500">/km</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -390,7 +410,7 @@ const HomePage = () => {
                 {r.source} <span className="text-teal-600">→</span> {r.destination}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {r.distance} km • From <strong className="text-navy-900">{formatCurrency(r.distance * 10)}</strong>
+                {r.distance} km • From <strong className="text-navy-900">{formatCurrency(r.distance * (settings.nonAcFarePerKm || 12))}</strong>
               </p>
             </button>
           ))}
@@ -416,8 +436,8 @@ const HomePage = () => {
               {
                 step: '02',
                 icon: CreditCard,
-                title: 'Pay Securely Online',
-                desc: 'Review the exact distance × fare/km price and complete payment via our simulated credit card gateway.',
+                title: 'Pay Securely via Razorpay',
+                desc: 'Review the exact distance × fare/km price and complete payment via Razorpay Checkout (UPI, Cards, NetBanking).',
               },
               {
                 step: '03',

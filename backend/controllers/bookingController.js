@@ -3,15 +3,14 @@ const Vehicle = require('../models/Vehicle');
 const Route = require('../models/Route');
 const Driver = require('../models/Driver');
 const UserProfile = require('../models/UserProfile');
-const CreditCard = require('../models/CreditCard');
 const PaymentTransaction = require('../models/PaymentTransaction');
 const Settings = require('../models/Settings');
+const { createRazorpayClient, getRazorpayCredentials } = require('./paymentController');
 const { generateReservationId, generateTransactionId } = require('../utils/idGenerator');
 const {
   getTodayDateString,
   dateStringToUtcDate,
   isCancellableJourney,
-  maskCardNumber,
 } = require('../utils/dateUtils');
 
 const createBooking = async (req, res, next) => {
@@ -69,6 +68,24 @@ const createBooking = async (req, res, next) => {
       return res.status(409).json({
         success: false,
         message: `${vehicle.name} is already booked on ${journeyDate}. Please pick another vehicle or date.`,
+      });
+    }
+
+    // Idempotency guard: prevent duplicate Pending Payment bookings from double-clicks
+    const existingPending = await Reservation.findOne({
+      userId: req.user.userId,
+      vehicleId: vehicle.vehicleId,
+      routeId: route.routeId,
+      journeyDateStr: journeyDate,
+      bookingStatus: 'Pending Payment',
+      createdAt: { $gte: new Date(Date.now() - 10 * 60 * 1000) },
+    });
+
+    if (existingPending) {
+      return res.status(200).json({
+        success: true,
+        message: `Resuming your pending reservation ${existingPending.reservationId}. Complete payment to confirm.`,
+        data: existingPending,
       });
     }
 
@@ -344,24 +361,41 @@ const cancelBooking = async (req, res, next) => {
         reservationId,
         transactionType: 'PAYMENT',
         status: 'SUCCESS',
-      }).select('+cardNumberFull');
+      }).lean();
 
-      if (originalPayment?.cardNumberFull && refundAmount > 0) {
-        await CreditCard.findOneAndUpdate(
-          { creditCardNumber: originalPayment.cardNumberFull },
-          { $inc: { creditBalance: refundAmount } }
-        );
+      let razorpayRefundId = null;
+      if (originalPayment?.razorpayPaymentId && refundAmount > 0) {
+        const rzp = createRazorpayClient();
+        if (rzp) {
+          try {
+            const refundRes = await rzp.client.payments.refund(originalPayment.razorpayPaymentId, {
+              amount: Math.round(refundAmount * 100),
+              notes: { reservationId, cancelledBy: req.user.userId },
+            });
+            razorpayRefundId = refundRes.id;
+          } catch (rzpErr) {
+            console.error('[Razorpay Refund Failed]', rzpErr.message);
+            return res.status(502).json({
+              success: false,
+              message: `Cancellation halted: Razorpay refund failed (${rzpErr.message}).`,
+            });
+          }
+        }
       }
 
+      const { mode } = getRazorpayCredentials();
       refundTxnId = await generateTransactionId();
       await PaymentTransaction.create({
         transactionId: refundTxnId,
         reservationId,
         userId: reservation.userId,
-        cardNumberFull: originalPayment?.cardNumberFull || '',
-        maskedCardNumber: originalPayment?.maskedCardNumber || maskCardNumber(''),
-        cardHolderName: originalPayment?.cardHolderName || reservation.customerSnapshot?.name || 'Customer',
-        cardType: originalPayment?.cardType || 'Visa',
+        gateway: 'RAZORPAY',
+        gatewayMode: originalPayment?.gatewayMode || mode,
+        razorpayOrderId: originalPayment?.razorpayOrderId || null,
+        razorpayPaymentId: originalPayment?.razorpayPaymentId || null,
+        razorpayRefundId,
+        paymentMethod: originalPayment?.paymentMethod || 'razorpay',
+        currency: 'INR',
         amount: refundAmount,
         transactionType: 'REFUND',
         status: 'SUCCESS',

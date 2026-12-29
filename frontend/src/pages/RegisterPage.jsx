@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { UserPlus, CheckCircle2 } from 'lucide-react';
+import { UserPlus, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../services/api';
 import Button from '../components/ui/Button';
@@ -16,8 +16,14 @@ const registerSchema = z.object({
   gender: z.enum(['Male', 'Female', 'Other']),
   mobileNo: z.string().regex(/^\d{10}$/, 'Must be exactly 10 digits'),
   emailId: z.string().trim().email('Enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-  confirmPassword: z.string().min(6, 'Please confirm your password'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .regex(/[A-Z]/, 'Include at least one uppercase letter')
+    .regex(/[a-z]/, 'Include at least one lowercase letter')
+    .regex(/\d/, 'Include at least one number')
+    .regex(/[^A-Za-z0-9]/, 'Include at least one special character'),
+  confirmPassword: z.string().min(8, 'Please confirm your password'),
   street: z.string().trim().min(3, 'Street address is required'),
   location: z.string().trim().min(2, 'Area / Location is required'),
   city: z.string().trim().min(2, 'City is required'),
@@ -32,6 +38,7 @@ const RegisterPage = () => {
   const { register: registerUser } = useAuth();
   const navigate = useNavigate();
   const [createdId, setCreatedId] = useState(null);
+  const [showPwd, setShowPwd] = useState(false);
 
   const {
     register,
@@ -174,12 +181,32 @@ const RegisterPage = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="input-label">Password</label>
-                <input type="password" {...register('password')} className="input-field" placeholder="Min 6 characters" />
+                <div className="relative">
+                  <input
+                    type={showPwd ? 'text' : 'password'}
+                    {...register('password')}
+                    className="input-field pr-10"
+                    placeholder="Min 8 chars, upper, lower, number, symbol"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPwd ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPwd(!showPwd)}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showPwd ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
+                  </button>
+                </div>
                 {errors.password && <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>}
               </div>
               <div>
                 <label className="input-label">Confirm Password</label>
-                <input type="password" {...register('confirmPassword')} className="input-field" placeholder="Re-enter password" />
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  {...register('confirmPassword')}
+                  className="input-field"
+                  placeholder="Re-enter password"
+                />
                 {errors.confirmPassword && <p className="mt-1 text-xs text-rose-600">{errors.confirmPassword.message}</p>}
               </div>
             </div>

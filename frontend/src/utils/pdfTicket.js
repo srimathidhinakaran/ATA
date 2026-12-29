@@ -137,7 +137,16 @@ export const downloadBookingETicket = (ticketPayload) => {
       ],
       ['Payment Status', reservation.paymentStatus],
       ['Transaction ID', payment?.transactionId || reservation.paymentTransactionId || '—'],
-      ['Payment Method', payment ? `${payment.cardType} (${payment.maskedCardNumber})` : 'Credit Card'],
+      [
+        'Gateway Reference',
+        payment?.razorpayPaymentId
+          ? `Razorpay (${payment.razorpayPaymentId})`
+          : payment?.razorpayOrderId || 'Razorpay',
+      ],
+      [
+        'Payment Method',
+        payment?.paymentMethod ? String(payment.paymentMethod).toUpperCase() : 'Razorpay Online',
+      ],
     ],
     theme: 'grid',
     headStyles: { fillColor: navy, textColor: 255, fontSize: 10 },
