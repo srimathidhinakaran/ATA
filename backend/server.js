@@ -32,6 +32,7 @@ const allowedOrigins = new Set(
   [
     ...clientUrls,
     'https://ata-fawn.vercel.app',
+    'https://ata-git-main-srimathidhinakaran2006-5379s-projects.vercel.app',
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
@@ -39,12 +40,20 @@ const allowedOrigins = new Set(
   ].filter(Boolean)
 );
 
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  if (allowedOrigins.has(origin)) return true;
+  // Allow Vercel preview deployments for this project
+  if (/^https:\/\/ata(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;
+  return false;
+};
+
 // Security & middleware
 app.use(helmet({ crossOriginResourcePolicy: false }));
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin)) {
+      if (isAllowedOrigin(origin)) {
         return callback(null, true);
       }
       return callback(new Error(`Origin not allowed by CORS: ${origin}`));
