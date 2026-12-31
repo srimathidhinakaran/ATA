@@ -22,10 +22,16 @@ const app = express();
 // Trust Vercel / reverse-proxy headers (needed for express-rate-limit)
 app.set('trust proxy', 1);
 
-// Allowed origins (local dev, explicit CLIENT_URL, and Vercel deployment URLs)
+// Allowed origins (local dev, explicit CLIENT_URL, and deployed frontend URLs)
+const clientUrls = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((u) => u.trim())
+  .filter(Boolean);
+
 const allowedOrigins = new Set(
   [
-    process.env.CLIENT_URL || 'http://localhost:5173',
+    ...clientUrls,
+    'https://ata-fawn.vercel.app',
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
