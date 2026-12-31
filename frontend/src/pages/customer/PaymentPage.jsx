@@ -38,6 +38,7 @@ const PaymentPage = () => {
   const [processing, setProcessing] = useState(false);
   const [paymentResult, setPaymentResult] = useState(null);
   const [paymentError, setPaymentError] = useState('');
+  const [prototypeMethod, setPrototypeMethod] = useState('UPI');
 
   useEffect(() => {
     Promise.all([api.get(`/bookings/${reservationId}`), api.get('/payments/config')])
@@ -141,6 +142,26 @@ const PaymentPage = () => {
       const msg = getErrorMessage(err, 'Unable to initiate Razorpay payment.');
       setPaymentError(msg);
       toast.error(msg);
+      setProcessing(false);
+    }
+  };
+
+  const handlePrototypePay = async () => {
+    setPaymentError('');
+    setProcessing(true);
+    try {
+      const res = await api.post('/payments/prototype-pay', {
+        reservationId: reservation.reservationId,
+        paymentMethod: prototypeMethod,
+      });
+      setPaymentResult(res.data.data);
+      setReservation(res.data.data.reservation);
+      toast.success(res.data.message);
+    } catch (err) {
+      const msg = getErrorMessage(err, 'Prototype payment failed.');
+      setPaymentError(msg);
+      toast.error(msg);
+    } finally {
       setProcessing(false);
     }
   };
@@ -258,28 +279,68 @@ const PaymentPage = () => {
         {/* Payment Action Panel */}
         <div className="space-y-5 lg:col-span-7">
           {!paymentConfig?.configured ? (
-            <div className="card-surface border-amber-200 bg-amber-50/70 p-6">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
-                <div>
-                  <h2 className="text-base font-bold text-amber-950">
-                    Razorpay Payment Gateway Not Configured
-                  </h2>
-                  <p className="mt-1.5 text-sm text-amber-900">
-                    Online payment cannot be processed until Razorpay API credentials are configured on the backend server.
-                  </p>
-                  <div className="mt-3 rounded-xl bg-white/80 p-3 font-mono text-xs text-slate-700 ring-1 ring-amber-200">
-                    <p>RAZORPAY_MODE=test</p>
-                    <p>RAZORPAY_KEY_ID=rzp_test_...</p>
-                    <p>RAZORPAY_KEY_SECRET=...</p>
+            <div className="card-surface p-6 space-y-5">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                    <CreditCard className="h-5 w-5" />
                   </div>
-                  <p className="mt-3 text-xs text-amber-800">
-                    Your reservation <strong>{reservation.reservationId}</strong> is saved as{' '}
-                    <strong>Pending Payment</strong>. You can complete payment from{' '}
-                    <strong>My Bookings</strong> once keys are configured.
-                  </p>
+                  <div>
+                    <h2 className="text-base font-bold text-navy-900">
+                      Prototype Checkout (Test Mode)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      No external Razorpay keys required — confirms booking directly in MongoDB
+                    </p>
+                  </div>
                 </div>
               </div>
+
+              {paymentError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+                  {paymentError}
+                </div>
+              )}
+
+              <div>
+                <label className="input-label">Select Payment Method</label>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {['UPI', 'CARD', 'NETBANKING'].map((method) => (
+                    <button
+                      key={method}
+                      type="button"
+                      onClick={() => setPrototypeMethod(method)}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition cursor-pointer ${
+                        prototypeMethod === method
+                          ? 'border-teal-600 bg-teal-50 text-teal-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {method === 'NETBANKING' ? 'NetBanking' : method}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1">
+                <p className="font-semibold text-navy-900 flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-teal-600" />
+                  Server-Validated Prototype Confirmation
+                </p>
+                <p>
+                  Verifies vehicle availability for <strong>{formatDate(reservation.journeyDateStr)}</strong>, records transaction in MongoDB, and unlocks your PDF E-Ticket.
+                </p>
+              </div>
+
+              <Button
+                size="lg"
+                loading={processing}
+                onClick={handlePrototypePay}
+                className="w-full"
+              >
+                <IndianRupee className="h-4 w-4" />
+                Pay {formatCurrency(reservation.totalFare)} (Prototype Mode)
+              </Button>
             </div>
           ) : (
             <div className="card-surface p-6 space-y-5">

@@ -5,6 +5,7 @@ const {
   createOrder,
   verifyPayment,
   recordPaymentFailure,
+  processPrototypePayment,
   getMyTransactions,
   getAllTransactions,
 } = require('../controllers/paymentController');
@@ -14,6 +15,7 @@ const {
   createOrderSchema,
   verifyPaymentSchema,
   recordPaymentFailureSchema,
+  prototypePaymentSchema,
 } = require('../utils/validationSchemas');
 
 router.use(authenticate);
@@ -22,6 +24,7 @@ router.get('/config', getPaymentConfig);
 router.post('/create-order', validate(createOrderSchema), createOrder);
 router.post('/verify', validate(verifyPaymentSchema), verifyPayment);
 router.post('/record-failure', validate(recordPaymentFailureSchema), recordPaymentFailure);
+router.post('/prototype-pay', validate(prototypePaymentSchema), processPrototypePayment);
 router.get('/my', authorize('C'), getMyTransactions);
 router.get('/', authorize('A'), getAllTransactions);
 

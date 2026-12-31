@@ -141,11 +141,13 @@ export const downloadBookingETicket = (ticketPayload) => {
         'Gateway Reference',
         payment?.razorpayPaymentId
           ? `Razorpay (${payment.razorpayPaymentId})`
-          : payment?.razorpayOrderId || 'Razorpay',
+          : payment?.gateway === 'PROTOTYPE'
+            ? `Prototype Checkout (${payment.transactionId})`
+            : payment?.razorpayOrderId || 'Online Payment',
       ],
       [
         'Payment Method',
-        payment?.paymentMethod ? String(payment.paymentMethod).toUpperCase() : 'Razorpay Online',
+        payment?.paymentMethod ? String(payment.paymentMethod).toUpperCase() : 'Online',
       ],
     ],
     theme: 'grid',

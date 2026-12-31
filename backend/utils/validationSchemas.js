@@ -125,6 +125,11 @@ const recordPaymentFailureSchema = z.object({
   status: z.enum(['FAILED', 'CANCELLED']).optional().default('FAILED'),
 });
 
+const prototypePaymentSchema = z.object({
+  reservationId: z.string().trim().min(1, 'Reservation ID is required'),
+  paymentMethod: z.enum(['UPI', 'CARD', 'NETBANKING']).optional().default('UPI'),
+});
+
 const allotDriverSchema = z.object({
   driverId: z.string().trim().min(1, 'Driver ID is required'),
 });
@@ -153,6 +158,7 @@ module.exports = {
   createOrderSchema,
   verifyPaymentSchema,
   recordPaymentFailureSchema,
+  prototypePaymentSchema,
   allotDriverSchema,
   settingsSchema,
 };

@@ -351,6 +351,96 @@ const recordPaymentFailure = async (req, res, next) => {
   }
 };
 
+const processPrototypePayment = async (req, res, next) => {
+  try {
+    if (process.env.RAZORPAY_MODE === 'live') {
+      return res.status(403).json({
+        success: false,
+        message: 'Prototype payment is disabled in live production mode.',
+      });
+    }
+
+    const { reservationId, paymentMethod } = req.body;
+    const resIdUpper = reservationId.toUpperCase();
+
+    const reservation = await Reservation.findOne({ reservationId: resIdUpper });
+    if (!reservation) {
+      return res.status(404).json({ success: false, message: 'Reservation not found.' });
+    }
+    if (req.user.userType !== 'A' && reservation.userId !== req.user.userId) {
+      return res.status(403).json({ success: false, message: 'Access denied to this reservation.' });
+    }
+    if (reservation.paymentStatus === 'Paid' && reservation.bookingStatus !== 'Pending Payment') {
+      return res.status(400).json({
+        success: false,
+        message: 'This reservation has already been paid and confirmed.',
+      });
+    }
+    if (reservation.bookingStatus === 'Cancelled') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot process payment for a cancelled reservation.',
+      });
+    }
+
+    const overlap = await Reservation.findOne({
+      vehicleId: reservation.vehicleId,
+      journeyDateStr: reservation.journeyDateStr,
+      reservationId: { $ne: reservation.reservationId },
+      bookingStatus: { $in: ['Confirmed', 'Driver Allotted'] },
+    });
+
+    if (overlap) {
+      return res.status(409).json({
+        success: false,
+        message: `Sorry, this vehicle was just booked by another customer on ${reservation.journeyDateStr}.`,
+      });
+    }
+
+    const txnId = await generateTransactionId();
+
+    try {
+      reservation.bookingStatus = 'Confirmed';
+      reservation.paymentStatus = 'Paid';
+      reservation.paymentTransactionId = txnId;
+      await reservation.save();
+    } catch (confirmErr) {
+      if (confirmErr.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: 'This vehicle was just booked by another customer on the selected date.',
+        });
+      }
+      throw confirmErr;
+    }
+
+    const transaction = await PaymentTransaction.create({
+      transactionId: txnId,
+      reservationId: resIdUpper,
+      userId: req.user.userId,
+      gateway: 'PROTOTYPE',
+      gatewayMode: 'test',
+      paymentMethod: String(paymentMethod || 'UPI').toLowerCase(),
+      currency: 'INR',
+      amount: reservation.totalFare,
+      transactionType: 'PAYMENT',
+      status: 'SUCCESS',
+      processedAt: new Date(),
+    });
+
+    res.json({
+      success: true,
+      message: `Prototype payment of ₹${reservation.totalFare.toLocaleString('en-IN')} recorded! Reservation ${resIdUpper} is now Confirmed.`,
+      data: {
+        reservation,
+        transaction,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const getMyTransactions = async (req, res, next) => {
   try {
     const txns = await PaymentTransaction.find({ userId: req.user.userId })
@@ -376,6 +466,7 @@ module.exports = {
   createOrder,
   verifyPayment,
   recordPaymentFailure,
+  processPrototypePayment,
   getMyTransactions,
   getAllTransactions,
   createRazorpayClient,

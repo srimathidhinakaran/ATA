@@ -22,7 +22,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     gateway: {
       type: String,
-      enum: ['RAZORPAY'],
+      enum: ['RAZORPAY', 'PROTOTYPE'],
       default: 'RAZORPAY',
     },
     gatewayMode: {
